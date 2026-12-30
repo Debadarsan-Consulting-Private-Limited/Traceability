@@ -6263,6 +6263,13 @@ body.traceconnect-body { background: var(--reference-page) !important; }
   outline: none;
 }
 
+.tc-root .profile-field .profile-location-input {
+  min-height: 88px;
+  align-items: flex-start;
+  resize: vertical;
+  background: #fff;
+}
+
 .tc-root .profile-field > img {
   width: 100%;
   min-height: 48px;

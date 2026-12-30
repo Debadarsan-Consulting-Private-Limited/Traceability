@@ -840,15 +840,22 @@ const authMiddleware = require('../middleware/authMiddleware');
 router.put('/profile', authMiddleware, async (req, res, next) => {
   try {
     const userId = req.user.user_id;
-    const { name, company_logo, video_url, video_locked } = req.body;
+    const { name, profile_location, company_logo, video_url, video_locked } = req.body;
 
     const fields = [];
     const values = [];
     let count = 1;
 
     if (name !== undefined) {
+      const cleanName = String(name || '').trim().slice(0, 100);
+      if (!cleanName) return res.status(400).json({ detail: 'Full name cannot be empty.' });
       fields.push(`full_name = $${count}`);
-      values.push(name);
+      values.push(cleanName);
+      count++;
+    }
+    if (profile_location !== undefined) {
+      fields.push(`profile_location = $${count}`);
+      values.push(String(profile_location || '').trim().slice(0, 1000) || null);
       count++;
     }
     if (company_logo !== undefined) {

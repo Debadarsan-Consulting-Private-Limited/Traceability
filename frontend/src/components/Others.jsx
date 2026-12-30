@@ -22,6 +22,14 @@ import SupplierBatches, { SupplierBatchModal } from "../pages/SupplierBatches";
 import SupplierReports from "../pages/SupplierReports";
 import Footer from "./Footer";
 import ReportsAnalyticsPage from "../pages/ReportsPage";
+import ProductionOverview from "../pages/ProductionOverview";
+import {
+  BERHAMPUR_PATTA_DEMO_COMPLETION,
+  BERHAMPUR_PATTA_DEMO_FIELDS,
+  BERHAMPUR_PATTA_DEMO_MONITORING,
+  BERHAMPUR_PATTA_DEMO_PACKING,
+  BERHAMPUR_PATTA_DEMO_VERIFICATION,
+} from "../pages/BerhampurPattaDemoData";
 import KotpadHandloomProductionFields, {
   KOTPAD_PRODUCTION_CONFIG,
   buildKotpadDetails,
@@ -1949,6 +1957,9 @@ function getProductionTypeConfig(value) {
 
 function isProductionLocationValid(type, location) {
   const words = String(location || "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if (type === "berhampur_patta") {
+    return words.includes("odisha") && words.includes("ganjam");
+  }
   if (type === "kotpad_handloom") {
     return words.includes("koraput") && words.includes("odisha");
   }
@@ -1957,6 +1968,14 @@ function isProductionLocationValid(type, location) {
     return words.includes("odisha") && words.some((word) => districts.has(word));
   }
   return true;
+}
+
+function getRegisteredProfileLocation(user) {
+  return user?.profile_location || user?.address || user?.location || [
+    user?.location_city || user?.city,
+    user?.location_district || user?.district,
+    user?.location_state || user?.state,
+  ].filter(Boolean).join(", ");
 }
 
 function mergeDetails(base, details) {
@@ -2264,6 +2283,17 @@ function GrowerDashboard({ navigate, toast }) {
   const producerId = user?.user_id || user?.id || "";
   const nextProductionId = getProductionUnitId(form.type, mine.filter((unit) => normalizeProductionType(unit.type) === normalizeProductionType(form.type)).length + 1);
 
+  const getRegistrationDefaults = (type) => {
+    if (type !== "berhampur_patta") return { type, name: "", location: "" };
+    const profileName = user?.organization_name || user?.organizationName || user?.business_name || user?.businessName || user?.name || user?.full_name || "";
+    const profileLocation = getRegisteredProfileLocation(user);
+    return {
+      type,
+      name: profileName ? `${profileName} Berhampur Patta Unit` : `Berhampur Patta Unit ${producerId || "Sample"}`,
+      location: profileLocation,
+    };
+  };
+
   const create = async () => {
     if (!form.name || !form.location) {
       toast(`Please fill in ${selectedProduction.nameLabel.toLowerCase()} and ${selectedProduction.locationLabel.toLowerCase()}`, "error");
@@ -2272,9 +2302,18 @@ function GrowerDashboard({ navigate, toast }) {
     if (!isProductionLocationValid(form.type, form.location)) {
       const locationHint = form.type === "kotpad_handloom"
         ? "Kotpad production locations must be in Koraput, Odisha."
-        : "Sambalpuri production locations must be in an associated Odisha district.";
+        : form.type === "berhampur_patta"
+          ? "Berhampur Patta GI production must be located in Ganjam, Odisha."
+          : "Sambalpuri production locations must be in an associated Odisha district.";
       toast(locationHint, "error");
       return;
+    }
+    if (form.type === "berhampur_patta") {
+      const userLocation = getRegisteredProfileLocation(user);
+      if (!isProductionLocationValid("berhampur_patta", userLocation)) {
+        toast("Your profile must show Ganjam, Odisha before you can register a Berhampur Patta GI unit. Update your profile location first.", "error");
+        return;
+      }
     }
     if (creating) return;
     setCreating(true);
@@ -2450,7 +2489,7 @@ function GrowerDashboard({ navigate, toast }) {
                                 aria-checked={selected}
                                 onClick={() => setForm((current) => current.type === option.value
                                   ? current
-                                  : { type: option.value, name: "", location: "" })}
+                                  : getRegistrationDefaults(option.value))}
                               >
                                 <ProductionTypeMark type={option.value} size={20} />
                                 <span>{option.label}</span>
@@ -2500,7 +2539,7 @@ function GrowerDashboard({ navigate, toast }) {
                   )}
                   {form.type === "kotpad_handloom" && <span className="production-location-hint">Enter Koraput, Odisha. The unit location is not copied from your profile.</span>}
                   {form.type === "sambalpuri_bandha" && <span className="production-location-hint">Use an associated Odisha district such as Bargarh or Sambalpur.</span>}
-                  {form.type === "berhampur_patta" && <span className="production-location-hint">Enter the actual weaving location in the Berhampur / Ganjam area.</span>}
+                  {form.type === "berhampur_patta" && <span className="production-location-hint">Name and location use your profile details. Your profile and actual weaving location must both show Ganjam, Odisha for this GI unit.</span>}
                 </div>
                 <div className="production-registration-actions">
                   <button className="btn btn-outline" type="button" onClick={() => setRegistrationStep(1)}>Back</button>
@@ -2733,6 +2772,8 @@ function PlantationDetail({ plantationId, toast }) {
   if (!plantation) return <div className="page-container"><div className="empty-state">Plantation not found.</div></div>;
   const L = getProductionTypeConfig(plantation.type);
   const productionMode = normalizeProductionType(L.mode || plantation.type);
+  const isBerhampurPattaSample = productionMode === "berhampur_patta";
+  const isBerhampurPattaUserEligible = isProductionLocationValid("berhampur_patta", getRegisteredProfileLocation(user));
   const productionSequence = plantations
     .filter((unit) => normalizeProductionType(unit.type) === normalizeProductionType(plantation.type))
     .sort((a, b) => Number(a.id) - Number(b.id))
@@ -2805,6 +2846,10 @@ function PlantationDetail({ plantationId, toast }) {
       ? statusNames.map((_, index) => beeSavedSections.includes(index) ? pCrops : [])
       : [pCrops, pMon, pVer, pHar, pPack]);
   const openStep = (i) => {
+    if (productionMode === "berhampur_patta" && !isBerhampurPattaUserEligible) {
+      toast("Berhampur Patta GI workflow is available only to users whose registered profile location is in Ganjam, Odisha.", "error");
+      return;
+    }
     if (!unlocked[i]) {
       toast(`Complete ${names[i - 1]} first`, "error");
       return;
@@ -2843,6 +2888,9 @@ function PlantationDetail({ plantationId, toast }) {
       />
       {allStatusOpen && <AllStagesStatusModal names={statusNames} records={statusRecords} onClose={() => setAllStatusOpen(false)} />}
       <DataStatusBanner loading={loading} error={backendError} />
+      {productionMode === "berhampur_patta" && !isBerhampurPattaUserEligible && (
+        <div className="inline-alert error" role="alert">Berhampur Patta GI workflow is restricted to users registered in Ganjam, Odisha. Update your registered profile location to continue.</div>
+      )}
       <button className="btn-back-minimal" onClick={() => navigate("/grower")}>
         <FiArrowLeft /> Back to Dashboard
       </button>
@@ -2854,6 +2902,7 @@ function PlantationDetail({ plantationId, toast }) {
           <div className="plantation-meta">
             <span className="plantation-meta-item"><FiMapPin /> {plantation.location}</span>
             <span className="status-chip active"><FiCheckCircle /> Active</span>
+          {isBerhampurPattaSample && <span className="status-chip">Sample values prefilled</span>}
           </div>
         </div>
 
@@ -2969,6 +3018,8 @@ function PlantationDetail({ plantationId, toast }) {
            profilePhone={user?.phone || user?.mobileNumber || user?.mobile_number || user?.mobile || user?.mob || ""}
            profileRegistration={user?.gstin || user?.gst_number || user?.registration_number || ""}
            productionId={productionUnitId}
+          isBerhampurPattaSample={isBerhampurPattaSample}
+          isBerhampurPattaUserEligible={isBerhampurPattaUserEligible}
           onSectionSaved={(section) => {
             if (isBee) {
               setBeeSavedSections((current) => {
@@ -2985,6 +3036,7 @@ function PlantationDetail({ plantationId, toast }) {
       {step === 1 && !isBee && (
         <MonitoringStep
           L={L}
+          isBerhampurPattaSample={isBerhampurPattaSample}
           plantationLocation={plantation.location}
           pMon={pMon}
           pCrops={pCrops}
@@ -3013,6 +3065,7 @@ function PlantationDetail({ plantationId, toast }) {
           delProcessImage={delProcessImage}
           toast={toast}
           L={L}
+          isBerhampurPattaSample={isBerhampurPattaSample}
           draftActionRef={draftActionRef}
         />
       )}
@@ -3030,6 +3083,7 @@ function PlantationDetail({ plantationId, toast }) {
           delProcessImage={delProcessImage}
           toast={toast}
           L={L}
+          isBerhampurPattaSample={isBerhampurPattaSample}
           draftActionRef={draftActionRef}
         />
       )}
@@ -3038,6 +3092,7 @@ function PlantationDetail({ plantationId, toast }) {
           plantationLocation={plantation.location}
           pPack={pPack}
           pHar={pHar}
+          pCrops={pCrops}
           addPacking={addPacking}
           delPacking={delPacking}
           confirm={confirm}
@@ -3047,6 +3102,7 @@ function PlantationDetail({ plantationId, toast }) {
           delProcessImage={delProcessImage}
           toast={toast}
           L={L}
+          isBerhampurPattaSample={isBerhampurPattaSample}
           draftActionRef={draftActionRef}
         />
       )}
@@ -3126,16 +3182,19 @@ function PlantationDetail({ plantationId, toast }) {
   );
 }
 
-function ProcessEntries({ stage, displayStage = stage, plantationId, location = "", pImgs, addProcessImage, delProcessImage, confirm, toast, enabled = true, variant = "process", giProductLabel = "GI TAGGED" }) {
+function ProcessEntries({ stage, displayStage = stage, plantationId, location = "", pImgs, addProcessImage, delProcessImage, confirm, toast, enabled = true, variant = "process", giProductLabel = "GI TAGGED", initialName = "" }) {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [processCaptureMode, setProcessCaptureMode] = useState(false);
   const [previewEntry, setPreviewEntry] = useState(null);
   const [pendingName, setPendingName] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef(null);
   const processFileInputRef = useRef(null);
   const list = pImgs.filter((x) => x.stage === stage);
+  useEffect(() => {
+    setName(initialName);
+  }, [stage, initialName]);
   const isGiCertificate = variant === "gi-certificate";
   const shouldStampGiLogo = isGiCertificate && !processCaptureMode;
   const defaultEntryName = isGiCertificate ? "Kotpad GI Tag Certificate" : "";
@@ -3773,7 +3832,7 @@ function GeoCameraModal({
   );
 }
 
-function CropsStep({ L, activeSection, setActiveSection, plantationName, plantationLocation, plantationUnitId, pCrops, addCrop, updateCrop, delCrop, confirm, plantationId, pImgs, addProcessImage, delProcessImage, toast, draftActionRef, onSectionSaved, isBee = false, beeSection = 0, giEnabled = false, profileName = "", profilePhone = "", profileRegistration = "", productionId = "" }) {
+function CropsStep({ L, activeSection, setActiveSection, plantationName, plantationLocation, plantationUnitId, pCrops, addCrop, updateCrop, delCrop, confirm, plantationId, pImgs, addProcessImage, delProcessImage, toast, draftActionRef, onSectionSaved, isBee = false, beeSection = 0, giEnabled = false, profileName = "", profilePhone = "", profileRegistration = "", productionId = "", isBerhampurPattaSample = false, isBerhampurPattaUserEligible = true }) {
   const mode = L.mode || "kotpad_handloom";
   const ProductionFields = PRODUCTION_FIELD_COMPONENTS[mode] || KotpadHandloomProductionFields;
   const createTypeFields = PRODUCTION_INITIAL_FIELDS[mode] || createKotpadInitialFields;
@@ -3786,8 +3845,26 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
     sowingDate: TODAY,
     expectedHarvest: "",
     ...createTypeFields(),
+    ...(isBerhampurPattaSample ? BERHAMPUR_PATTA_DEMO_FIELDS : {}),
   });
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "production", emptyForm(), draftActionRef, toast);
+  useEffect(() => {
+    if (!isBerhampurPattaSample) return;
+    const seedKey = `traceconnect:berhampur-sample-v2:${plantationId}:production`;
+    if (window.localStorage.getItem(seedKey)) return;
+    const accountFields = createTypeFields();
+    setF((current) => ({
+      ...current,
+      ...BERHAMPUR_PATTA_DEMO_FIELDS,
+      weaverName: accountFields.weaverName || "Add producer name in profile",
+      weaverId: accountFields.weaverId,
+      contactNumber: accountFields.contactNumber || "Add phone number in profile",
+      address: accountFields.address || "Add registered address in profile",
+      batchNumber: accountFields.batchNumber,
+      qrVerificationCode: accountFields.qrVerificationCode,
+    }));
+    window.localStorage.setItem(seedKey, "1");
+  }, [isBerhampurPattaSample, plantationId, setF]);
   useEffect(() => {
     if (!isBee || !pCrops.length) return;
     const draftKey = `traceconnect:production-draft:${plantationId}:production`;
@@ -3818,6 +3895,10 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
     try { return JSON.parse(localStorage.getItem(`kotpad-sections-${plantationId}`) || "[]"); } catch { return []; }
   });
   const saveSection = async () => {
+    if (mode === "berhampur_patta" && !isBerhampurPattaUserEligible) {
+      toast("Only users registered in Ganjam, Odisha can save Berhampur Patta GI details.", "error");
+      return;
+    }
     const selectedProductType = f.name === "Other" ? f.customName : f.name;
     const name = selectedProductType || (isMobileRefurbishable ? "Mobile Device Passport" : isKancheepuram ? "Kancheepuram Silk Batch" : isBerhampurPatta ? "Berhampur Patta Batch" : isKotpad ? "Kotpad Fabric Batch" : isBee ? "Honey Production" : "");
     if (isSectionedProduction) {
@@ -3998,6 +4079,7 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
       <ProcessEntries
         stage={isSectionedProduction ? sectionEvidenceStage || `${L.label} ${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
         displayStage={isSectionedProduction ? sectionEvidenceStage || `${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
+        initialName={isBerhampurPatta && activeSection === 2 ? "Silk yarn procurement and inspection" : isBerhampurPatta && activeSection === 3 ? "Phoda Kumbha handloom weaving" : isBerhampurPatta && activeSection === 5 ? "Finished Berhampur Patta saree" : ""}
         location={plantationLocation}
         enabled={isSectionedProduction || pCrops.length > 0}
         plantationId={plantationId}
@@ -4012,9 +4094,18 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
   );
 }
 
-function MonitoringStep({ L, plantationLocation, pMon, addMonitoring, delMonitoring, pCrops, confirm, plantationId, pImgs, addProcessImage, delProcessImage, toast, draftActionRef }) {
-  const initialForm = { date: TODAY, inputType: "", customType: "", cropId: "", remarks: "" };
+function MonitoringStep({ L, plantationLocation, pMon, addMonitoring, delMonitoring, pCrops, confirm, plantationId, pImgs, addProcessImage, delProcessImage, toast, draftActionRef, isBerhampurPattaSample = false }) {
+  const monitoringSample = isBerhampurPattaSample ? BERHAMPUR_PATTA_DEMO_MONITORING[Math.min(pMon.length, BERHAMPUR_PATTA_DEMO_MONITORING.length - 1)] : null;
+  const initialForm = isBerhampurPattaSample && pMon.length < BERHAMPUR_PATTA_DEMO_MONITORING.length
+    ? { date: monitoringSample.date, inputType: monitoringSample.inputType, customType: "", cropId: pCrops[0]?.id ? String(pCrops[0].id) : "", remarks: monitoringSample.remarks }
+    : { date: TODAY, inputType: "", customType: "", cropId: "", remarks: "" };
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "monitoring", initialForm, draftActionRef, toast);
+  useEffect(() => {
+    const seedKey = `traceconnect:berhampur-sample-v2:${plantationId}:monitoring`;
+    if (!isBerhampurPattaSample || pMon.length > 0 || window.localStorage.getItem(seedKey)) return;
+    setF(initialForm);
+    window.localStorage.setItem(seedKey, "1");
+  }, [isBerhampurPattaSample, initialForm, pMon.length, pCrops[0]?.id, plantationId, setF]);
   const add = async () => {
     const inputType = f.inputType === "Other" ? f.customType : f.inputType;
     if (!inputType || !f.cropId) return;
@@ -4022,7 +4113,10 @@ function MonitoringStep({ L, plantationLocation, pMon, addMonitoring, delMonitor
       .then(() => {
         stabilizeTraceabilityViewport(() => {
           clearDraft();
-          setF({ date: TODAY, inputType: "", customType: "", cropId: "", remarks: "" });
+          const nextDemoSample = isBerhampurPattaSample ? BERHAMPUR_PATTA_DEMO_MONITORING[pMon.length + 1] : null;
+          setF(nextDemoSample
+            ? { date: nextDemoSample.date, inputType: nextDemoSample.inputType, customType: "", cropId: pCrops[0]?.id ? String(pCrops[0].id) : "", remarks: nextDemoSample.remarks }
+            : { date: TODAY, inputType: "", customType: "", cropId: "", remarks: "" });
           toast("Saved", "success");
         });
       })
@@ -4085,14 +4179,22 @@ function MonitoringStep({ L, plantationLocation, pMon, addMonitoring, delMonitor
           </div>
         )}
       </WorkflowSection>
-      <ProcessEntries stage="Monitoring" location={plantationLocation} enabled={pMon.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L.badge || "GI TAGGED"} />
+      <ProcessEntries stage="Monitoring" location={plantationLocation} enabled={pMon.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L.badge || "GI TAGGED"} initialName={isBerhampurPattaSample ? BERHAMPUR_PATTA_DEMO_MONITORING[Math.min(pMon.length, BERHAMPUR_PATTA_DEMO_MONITORING.length - 1)].processName : ""} />
     </>
   );
 }
 
-function VerificationStep({ pVer, addVerification, delVerification, pCrops, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef }) {
-  const initialForm = { inspectionDate: TODAY, cropId: "", health: "Good", approved: true };
+function VerificationStep({ pVer, addVerification, delVerification, pCrops, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef, isBerhampurPattaSample = false }) {
+  const initialForm = isBerhampurPattaSample && pVer.length === 0
+    ? { ...BERHAMPUR_PATTA_DEMO_VERIFICATION, cropId: pCrops[0]?.id ? String(pCrops[0].id) : "" }
+    : { inspectionDate: TODAY, cropId: "", health: "Good", approved: true };
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "verification", initialForm, draftActionRef, toast);
+  useEffect(() => {
+    const seedKey = `traceconnect:berhampur-sample-v2:${plantationId}:verification`;
+    if (!isBerhampurPattaSample || pVer.length > 0 || window.localStorage.getItem(seedKey)) return;
+    setF(initialForm);
+    window.localStorage.setItem(seedKey, "1");
+  }, [isBerhampurPattaSample, initialForm, pVer.length, pCrops[0]?.id, plantationId, setF]);
   const add = () => {
     if (!f.cropId) return;
     void addVerification({ plantationId, ...f })
@@ -4161,16 +4263,24 @@ function VerificationStep({ pVer, addVerification, delVerification, pCrops, conf
           </div>
         )}
       </WorkflowSection>
-      <ProcessEntries stage="Verification" location={plantationLocation} enabled={pVer.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} variant={L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" || L.mode === "berhampur_patta" ? "gi-certificate" : "process"} giProductLabel={L.badge || "GI TAGGED"} />
+      <ProcessEntries stage="Verification" location={plantationLocation} enabled={pVer.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} variant={L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" || L.mode === "berhampur_patta" ? "gi-certificate" : "process"} giProductLabel={L.badge || "GI TAGGED"} initialName={isBerhampurPattaSample ? "Silk / design / process inspection" : ""} />
     </>
   );
 }
 
-function HarvestStep({ pHar, addHarvest, delHarvest, pCrops, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef }) {
+function HarvestStep({ pHar, addHarvest, delHarvest, pCrops, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef, isBerhampurPattaSample = false }) {
   const isTextile = ["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode);
   const stageLabel = isTextile ? "Production Completion" : "Harvest";
-  const initialForm = { harvestDate: TODAY, cropId: "", total: "", unit: isTextile ? "piece" : "kg", rejected: "" };
+  const initialForm = isBerhampurPattaSample && pHar.length === 0
+    ? { ...BERHAMPUR_PATTA_DEMO_COMPLETION, cropId: pCrops[0]?.id ? String(pCrops[0].id) : "" }
+    : { harvestDate: TODAY, cropId: "", total: "", unit: isTextile ? "piece" : "kg", rejected: "" };
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "completion", initialForm, draftActionRef, toast);
+  useEffect(() => {
+    const seedKey = `traceconnect:berhampur-sample-v2:${plantationId}:completion`;
+    if (!isBerhampurPattaSample || pHar.length > 0 || window.localStorage.getItem(seedKey)) return;
+    setF(initialForm);
+    window.localStorage.setItem(seedKey, "1");
+  }, [isBerhampurPattaSample, initialForm, pHar.length, pCrops[0]?.id, plantationId, setF]);
   const accepted = Math.max(0, (Number(f.total) || 0) - (Number(f.rejected) || 0));
   const add = () => {
     if (!f.cropId || !f.total) return;
@@ -4178,7 +4288,7 @@ function HarvestStep({ pHar, addHarvest, delHarvest, pCrops, confirm, plantation
       .then(() => {
         stabilizeTraceabilityViewport(() => {
           clearDraft();
-          setF(initialForm);
+          setF({ harvestDate: TODAY, cropId: "", total: "", unit: isTextile ? "piece" : "kg", rejected: "" });
           toast("Saved", "success");
         });
       })
@@ -4246,13 +4356,17 @@ function HarvestStep({ pHar, addHarvest, delHarvest, pCrops, confirm, plantation
           </div>
         )}
       </WorkflowSection>
-      <ProcessEntries stage="Harvest" displayStage={stageLabel} location={plantationLocation} enabled={pHar.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L.badge || "GI TAGGED"} />
+      <ProcessEntries stage="Harvest" displayStage={stageLabel} location={plantationLocation} enabled={pHar.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L.badge || "GI TAGGED"} initialName={isBerhampurPattaSample ? "Production completion batch evidence" : ""} />
     </>
   );
 }
 
-function PackingStep({ pPack, pHar, addPacking, delPacking, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef }) {
-  const initialForm = {
+function PackingStep({ pPack, pHar, pCrops, addPacking, delPacking, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef, isBerhampurPattaSample = false }) {
+  const linkedCrop = pCrops.find((crop) => Number(crop.id) === Number(pHar[0]?.cropId)) || pCrops[0];
+  const sampleBatchNumber = linkedCrop
+    ? Object.fromEntries(parseDetailsText(linkedCrop.variety).details)["Batch Number"] || ""
+    : "";
+  const defaultForm = {
     packingDate: TODAY,
     harvestId: "",
     packingSize: "",
@@ -4269,7 +4383,16 @@ function PackingStep({ pPack, pHar, addPacking, delPacking, confirm, plantationI
     pincode: "",
     country: "India",
   };
+  const initialForm = isBerhampurPattaSample && pPack.length === 0
+    ? { ...BERHAMPUR_PATTA_DEMO_PACKING, batchNumber: sampleBatchNumber, harvestId: pHar[0]?.id ? String(pHar[0].id) : "" }
+    : defaultForm;
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "packing", initialForm, draftActionRef, toast);
+  useEffect(() => {
+    const seedKey = `traceconnect:berhampur-sample-v2:${plantationId}:packing`;
+    if (!isBerhampurPattaSample || pPack.length > 0 || !pHar[0]?.id || window.localStorage.getItem(seedKey)) return;
+    setF(initialForm);
+    window.localStorage.setItem(seedKey, "1");
+  }, [isBerhampurPattaSample, initialForm, pPack.length, pHar[0]?.id, plantationId, setF]);
   const add = () => {
     if (!f.harvestId || !f.packingSize || !f.netWeight) return;
     const packingSize = mergeDetails(f.packingSize, {
@@ -4284,7 +4407,7 @@ function PackingStep({ pPack, pHar, addPacking, delPacking, confirm, plantationI
       .then(() => {
         stabilizeTraceabilityViewport(() => {
           clearDraft();
-          setF(initialForm);
+          setF(defaultForm);
           toast("Saved", "success");
         });
       })
@@ -4394,7 +4517,7 @@ function PackingStep({ pPack, pHar, addPacking, delPacking, confirm, plantationI
           </div>
         )}
       </WorkflowSection>
-      <ProcessEntries stage="Packing" location={plantationLocation} enabled={pPack.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L?.badge || "GI TAGGED"} />
+      <ProcessEntries stage="Packing" location={plantationLocation} enabled={pPack.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} giProductLabel={L?.badge || "GI TAGGED"} initialName={isBerhampurPattaSample ? "Packing and dispatch preparation" : ""} />
     </>
   );
 }
@@ -5458,6 +5581,8 @@ function ProfilePage({ toast }) {
   const [editing, setEditing] = useState(false);
   const [logo, setLogo] = useState(user?.company_logo || "");
   const [name, setName] = useState(user?.name || "");
+  const [location, setLocation] = useState(user?.profile_location || "");
+  const [saving, setSaving] = useState(false);
 
   const handleCompanyLogoEdit = (event) => {
     const file = event.target.files?.[0];
@@ -5471,13 +5596,17 @@ function ProfilePage({ toast }) {
   };
 
   const saveProfile = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
-      const updated = await authApi.updateProfile({ name, company_logo: logo });
+      const updated = await authApi.updateProfile({ name: name.trim(), profile_location: location.trim(), company_logo: logo });
       updateUser(updated);
       setEditing(false);
       toast("Profile updated successfully", "success");
-    } catch {
-      toast("Failed to update profile", "error");
+    } catch (error) {
+      toast(error?.message || "Failed to update profile", "error");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -5521,7 +5650,11 @@ function ProfilePage({ toast }) {
             </div>
             <div className="profile-field">
               <span><FiMapPin /> Location</span>
-              <strong>{user?.profile_location || "Not provided"}</strong>
+              {editing ? (
+                <textarea className="input profile-location-input" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Enter your registered area, district, and state" rows={3} maxLength={1000} />
+              ) : (
+                <strong>{user?.profile_location || "Not provided"}</strong>
+              )}
             </div>
              <div className="profile-field">
               <span><FiCheck /> Account Status</span>
@@ -5532,11 +5665,12 @@ function ProfilePage({ toast }) {
              )}
             {editing && (
               <div className="profile-edit-actions">
-                <button className="btn btn-primary" onClick={saveProfile} type="button"><FiCheck /> Save changes</button>
+                <button className="btn btn-primary" onClick={saveProfile} type="button" disabled={saving}>{saving ? <LoadingIndicator label="Saving..." /> : <><FiCheck /> Save changes</>}</button>
                 <button
                   className="btn btn-outline"
                   onClick={() => {
                     setName(user?.name || "");
+                    setLocation(user?.profile_location || "");
                     setLogo(user?.company_logo || "");
                     setEditing(false);
                   }}
@@ -6043,6 +6177,7 @@ function AppShell() {
     if (route === "/grower") return "theme-grower";
     if (route === "/supplier" || route === "/batches") return "theme-supplier";
     if (route === "/reports") return "theme-reports";
+    if (route === "/overview") return user?.role === "supplier" ? "theme-supplier" : "theme-grower";
      if (route === "/profile") return "theme-profile";
      if (route === "/admin") return "theme-profile";
     if (route === "/process-gallery") return "theme-grower";
@@ -6083,6 +6218,7 @@ function AppShell() {
    else if (route === "/batches") page = user.role === "supplier" ? <div className="theme-supplier"><SupplierBatches batches={batches} supplierId={user.user_id || user.id} navigate={navigate} removeBatch={removeSupplierBatch} dialog={dialog} /></div> : <div className="page-container">Access denied</div>;
    else if (route === "/admin") page = user.role === "admin" ? <AdminDashboard toast={toast} /> : <div className="page-container">Access denied</div>;
   else if (route === "/reports") page = <div className="theme-reports"><ReportsPage Page={user.role === "supplier" ? SupplierReports : ReportsAnalyticsPage} /></div>;
+  else if (route === "/overview") page = <ProductionOverview />;
   else if (route === "/profile") page = <div className="theme-profile"><ProfilePage toast={toast} /></div>;
   else if (route === "/process-gallery") page = user.role === "grower" ? <div className="theme-grower"><ProcessGalleryPage toast={toast} /></div> : <div className="page-container">Access denied</div>;
   else if (route === "/trace-captures") page = <div className={user.role === "grower" ? "theme-grower" : "theme-supplier"}><TraceCapturesPage /></div>;

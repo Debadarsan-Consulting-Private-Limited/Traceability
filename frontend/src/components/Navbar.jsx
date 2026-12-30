@@ -5,6 +5,7 @@ import {
   FiChevronDown,
   FiHome,
   FiGrid,
+  FiLayers,
   FiLogOut,
   FiShield,
   FiUser,
@@ -39,10 +40,12 @@ export default function Navbar({
     : user.role === "grower"
     ? [
         { label: "Dashboard", path: "/grower", icon: <FiHome /> },
+        { label: "Overview", path: "/overview", icon: <FiLayers /> },
         { label: "Reports", path: "/reports", icon: <FiBarChart2 /> },
         ]
       : [
           { label: "Dashboard", path: "/supplier", icon: <FiHome /> },
+          { label: "Overview", path: "/overview", icon: <FiLayers /> },
           { label: "Reports", path: "/reports", icon: <FiBarChart2 /> },
         ];
   return (
@@ -141,6 +144,16 @@ export default function Navbar({
                 }}
               >
                 <FiHome /> Dashboard
+              </button>
+              <button
+                className="profile-item"
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate("/overview");
+                }}
+              >
+                <FiLayers /> Production Overview
               </button>
               {user.role === "grower" && (
                 <button

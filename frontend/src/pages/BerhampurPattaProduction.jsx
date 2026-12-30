@@ -113,12 +113,14 @@ export const BERHAMPUR_PATTA_CONFIG = {
 export function createBerhampurPattaInitialFields() {
   const now = Date.now();
   const user = getStoredAuth()?.user || {};
+  const profileName = user.name || user.full_name || "";
+  const profileLocation = user.profile_location || [user.village_area, user.district, user.state].filter(Boolean).join(", ");
   return {
     ...FIXED,
-    weaverName: user.name || user.full_name || "",
+    weaverName: profileName || "Add producer name in profile",
     weaverId: user.weaver_id || (user.id ? `BP/WVR/${user.id}` : generatedId("BP/WVR", now)),
-    contactNumber: user.phone || user.mobileNumber || user.mobile_number || user.mobile || "",
-    organizationType: "", organizationName: "", address: "", communityName: "", weavingExperience: "", artisanRegistrationNumber: "",
+    contactNumber: user.phone || user.mobileNumber || user.mobile_number || user.mobile || "Add phone number in profile",
+    organizationType: "", organizationName: "", address: profileLocation || "Add registered address in profile", communityName: "", weavingExperience: "", artisanRegistrationNumber: "",
     silkType: "", yarnSource: "", warpYarnDetails: "", weftYarnDetails: "", yarnSupplier: "", zariUsed: "", zariType: "",
     dyeType: "", dyeingMethod: "", chemicalFreeStatus: "", materialProcurementDate: "",
     weavingArrangement: "", designPattern: "", kumbhaMotif: "", palluDesign: "", reversibleWeave: "", zariBorderDesign: "",
