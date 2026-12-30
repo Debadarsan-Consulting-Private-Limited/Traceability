@@ -6071,9 +6071,43 @@ body.traceconnect-body { background: var(--reference-page) !important; }
 }
 
 .tc-root .trace-captures-page .profile-video-player {
-  width: min(100%, 900px) !important;
-  max-width: 900px !important;
+  width: min(100%, 720px) !important;
+  max-width: 720px !important;
   margin: 20px auto 0 !important;
+}
+
+.tc-root .production-unit-edit-form {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+
+.tc-root .production-unit-edit-form .field-wrap {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.tc-root .production-unit-edit-form .field-label {
+  font-size: 11px;
+}
+
+.tc-root .production-unit-edit-form .input {
+  min-height: 42px;
+  padding: 9px 12px;
+}
+
+.tc-root .production-unit-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .tc-root .production-unit-edit-actions .btn {
+    flex: 1 1 120px;
+  }
 }
 
 .tc-root main:not(.main-fluid) .page-container.profile-page {

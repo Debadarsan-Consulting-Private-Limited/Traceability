@@ -78,7 +78,6 @@ const GI_LOGO_SRC = "/gi-logo.svg";
 const KOTPAD_GI_CERTIFICATE_PDF_SRC = "/kotpad-gi-certificate.pdf";
 const TRACE_CONNECT_VIDEO_LOGO_SRC = "/Traceconnect Logo - Whitebg.svg";
 const THANK_YOU_IMAGE_SRC = "/Thank You.svg";
-const MULTI_INDUSTRY_VIDEO_COVER_SRC = "/traceconnect-multi-industry-film.png";
 const VIDEO_GENERATOR_BASE_URL = (
   import.meta.env?.VITE_VIDEO_GENERATOR_URL ||
   (import.meta.env.DEV ? "http://localhost:8000" : "https://maatiaivideogenerator.onrender.com")
@@ -377,6 +376,9 @@ function fromDbProcessImage(row) {
     name: row.process_name || "",
     date: toISODate(row.created_at),
     imageUrl: row.image_url || "",
+    profileLatitude: row.profile_latitude === null || row.profile_latitude === undefined ? null : Number(row.profile_latitude),
+    profileLongitude: row.profile_longitude === null || row.profile_longitude === undefined ? null : Number(row.profile_longitude),
+    profileLocation: row.profile_location || "",
   };
 }
 
@@ -445,34 +447,6 @@ function stopMediaStream(stream) {
   } catch {
     // ignore
   }
-}
-
-async function getCurrentLocation() {
-  try {
-    const res = await fetch("https://ipapi.co/json/");
-    const data = await res.json();
-    if (data && typeof data.latitude === "number" && typeof data.longitude === "number") {
-      return {
-        latitude: data.latitude,
-        longitude: data.longitude
-      };
-    }
-  } catch {
-    // ignore
-  }
-
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Geolocation not supported"));
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve(pos.coords),
-      (err) => reject(err),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
-    );
-  });
 }
 
 function formatCoords(value) {
@@ -678,32 +652,113 @@ async function addGiCertificateStampToImage(dataUrl, label = "KOTPAD HANDLOOM") 
   return canvas.toDataURL("image/jpeg", 0.92);
 }
 
-async function addUploadedImageMetadata(dataUrl, { processName, date, location, stampGi, giProductLabel }) {
+function getProfileCoordinates(user = {}) {
+  const latitude = user.latitude === null || user.latitude === undefined || String(user.latitude).trim() === ""
+    ? NaN : Number(user.latitude);
+  const longitude = user.longitude === null || user.longitude === undefined || String(user.longitude).trim() === ""
+    ? NaN : Number(user.longitude);
+  if (Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+    return { latitude, longitude };
+  }
+  const gpsParts = String(user.gps_coordinates || "").split(",").map((value) => value.trim());
+  const gps = gpsParts.map((value) => value ? Number(value) : NaN);
+  if (gpsParts.length === 2 && Number.isFinite(gps[0]) && Number.isFinite(gps[1])
+    && Math.abs(gps[0]) <= 90 && Math.abs(gps[1]) <= 180) {
+    return { latitude: gps[0], longitude: gps[1] };
+  }
+  return { latitude: null, longitude: null };
+}
+
+const PROFILE_COORDINATE_LOOKUPS = new Map();
+
+async function resolveProfileCoordinates(user = {}) {
+  const saved = getProfileCoordinates(user);
+  if (Number.isFinite(saved.latitude) && Number.isFinite(saved.longitude)) return saved;
+  const location = user?.profile_location || getUserSignupLocation(user);
+  if (!location) return saved;
+  const lookupKey = String(location).trim().toLowerCase();
+  if (!PROFILE_COORDINATE_LOOKUPS.has(lookupKey)) {
+    const lookup = fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&q=${encodeURIComponent(location)}`,
+      { headers: { "Accept-Language": "en" } },
+    ).then((response) => response.json()).then((rows) => {
+      const latitude = Number(rows?.[0]?.lat);
+      const longitude = Number(rows?.[0]?.lon);
+      return Number.isFinite(latitude) && Number.isFinite(longitude)
+        ? { latitude, longitude }
+        : saved;
+    }).catch(() => saved);
+    PROFILE_COORDINATE_LOOKUPS.set(lookupKey, lookup);
+  }
+  return PROFILE_COORDINATE_LOOKUPS.get(lookupKey);
+}
+
+async function createProfileLocationMap(latitude, longitude) {
+  if (!window.L || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const element = document.createElement("div");
+  element.id = `profile-geotag-map-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  Object.assign(element.style, {
+    position: "fixed", left: "-10000px", top: "0", width: "260px", height: "260px",
+    overflow: "hidden", pointerEvents: "none",
+  });
+  document.body.appendChild(element);
+  let map = null;
+  try {
+    map = window.L.map(element, { center: [latitude, longitude], zoom: 14, zoomControl: false, attributionControl: false });
+    const tiles = window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      crossOrigin: true,
+    }).addTo(map);
+    window.L.marker([latitude, longitude]).addTo(map);
+    map.invalidateSize();
+    await Promise.race([new Promise((resolve) => tiles.once("load", resolve)), delay(1800)]);
+    await delay(150);
+    return { element, map };
+  } catch {
+    try { map?.remove(); } catch { /* map cleanup */ }
+    element.remove();
+    return null;
+  }
+}
+
+async function addUploadedImageMetadata(dataUrl, { processName, stage, date, location, profileCoordinates, stampGi, giProductLabel }) {
   const image = await loadImageElement(dataUrl);
   const width = image.naturalWidth || image.width;
   const height = image.naturalHeight || image.height;
   const scale = Math.min(1, 1400 / Math.max(width, height));
   const outputWidth = Math.max(1, Math.round(width * scale));
   const outputHeight = Math.max(1, Math.round(height * scale));
+  const geoHeight = Math.max(220, Math.round(outputHeight * 0.28));
   const canvas = document.createElement("canvas");
   canvas.width = outputWidth;
-  canvas.height = outputHeight;
+  canvas.height = outputHeight + geoHeight;
   const ctx = canvas.getContext("2d");
   ctx.drawImage(image, 0, 0, outputWidth, outputHeight);
-
-  const barHeight = Math.max(74, Math.round(outputHeight * 0.12));
-  ctx.fillStyle = "rgba(5, 24, 18, 0.82)";
-  ctx.fillRect(0, outputHeight - barHeight, outputWidth, barHeight);
-  ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.font = `700 ${Math.max(16, Math.round(outputWidth * 0.018))}px Poppins, sans-serif`;
-  ctx.fillText(String(processName || "Process Capture"), 24, outputHeight - barHeight + 24);
-  ctx.font = `500 ${Math.max(13, Math.round(outputWidth * 0.014))}px Poppins, sans-serif`;
-  ctx.fillStyle = "rgba(255,255,255,.88)";
-  ctx.fillText(`${date || TODAY}  |  ${location || "Location unavailable"}`, 24, outputHeight - 22);
-  if (stampGi) await drawGiCertificateStamp(ctx, outputWidth, outputHeight - barHeight, giProductLabel);
-  return canvas.toDataURL("image/jpeg", 0.92);
+  const mapHandle = await createProfileLocationMap(profileCoordinates?.latitude, profileCoordinates?.longitude);
+  try {
+    await drawGeoOverlay(ctx, outputWidth, outputHeight, geoHeight, {
+      name: processName || "Process Capture",
+      dateTime: date || TODAY,
+      address: location || "Profile location unavailable",
+      lat: profileCoordinates?.latitude,
+      lon: profileCoordinates?.longitude,
+      stage,
+      mapElement: mapHandle?.element,
+    });
+    ctx.save();
+    ctx.font = "12px Arial, sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,.66)";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("Map data © OpenStreetMap contributors", outputWidth - 20, canvas.height - 8);
+    ctx.restore();
+    if (stampGi) await drawGiCertificateStamp(ctx, outputWidth, outputHeight, giProductLabel);
+    return canvas.toDataURL("image/jpeg", 0.92);
+  } finally {
+    try { mapHandle?.map?.remove(); } catch { /* map cleanup */ }
+    mapHandle?.element?.remove();
+  }
 }
 
 function isPdfUrl(url = "") {
@@ -815,11 +870,19 @@ async function createTraceVideoFrame(source, { kicker, title, detail, tagline = 
 
   if (tagline || brandReveal) {
     context.font = "700 43px Arial, sans-serif";
-    context.fillText("Every Product Has a Journey.", 120, 566);
-    context.fillText("We Make It Traceable.", 120, 616);
-    context.fillStyle = "rgba(238, 247, 242, 0.88)";
-    context.font = "400 19px Arial, sans-serif";
-    context.fillText("One Platform. Multiple Industries. Complete Transparency.", 120, 657);
+    if (brandReveal) {
+      context.fillText("From Origin to Destination.", 120, 566);
+      context.fillText("Every Step Accounted For.", 120, 616);
+      context.fillStyle = "rgba(238, 247, 242, 0.88)";
+      context.font = "400 19px Arial, sans-serif";
+      context.fillText("TRACECONNECT  -  Complete Transparency. Trusted Traceability.", 120, 657);
+    } else {
+      context.fillText("Every Product Has a Journey.", 120, 566);
+      context.fillText("We Make It Traceable.", 120, 616);
+      context.fillStyle = "rgba(238, 247, 242, 0.88)";
+      context.font = "400 19px Arial, sans-serif";
+      context.fillText("A connected product journey, from origin onward.", 120, 657);
+    }
     context.fillStyle = "rgba(238, 247, 242, 0.76)";
     context.font = "400 14px Arial, sans-serif";
     if (tagline) context.fillText("AGRICULTURE  ·  AQUACULTURE  ·  HANDLOOM  ·  FOOD  ·  HONEY  ·  MANUFACTURING  ·  REFURBISHED ELECTRONICS", 120, 690);
@@ -876,9 +939,12 @@ async function renderTraceVideoFromImages({ images, stages, template = "A", prod
   sourceKeys.forEach((key, index) => { payload[key] = inlinedSources[index]; });
   const orderedImages = getOrderedVideoImages(images, stages);
   const portfolio = Array.isArray(videoContext?.productions) ? videoContext.productions : [];
-  payload.intro_logo_url = await createTraceVideoFrame(MULTI_INDUSTRY_VIDEO_COVER_SRC, {
-    kicker: "MULTI-INDUSTRY PRODUCT TRACEABILITY",
-    tagline: true,
+  const firstImage = orderedImages[0];
+  const firstProduction = portfolio.find((item) => Number(item.id) === Number(firstImage.plantationId));
+  payload.intro_logo_url = await createTraceVideoFrame(firstImage.imageUrl, {
+    kicker: firstProduction?.type || firstImage.stage || "TRACEABLE PRODUCT JOURNEY",
+    title: firstProduction?.products?.[0] || firstImage.name || "Production journey",
+    detail: firstImage.profileLocation || firstProduction?.location || "",
   });
   payload.end_img_url = await createTraceVideoFrame(orderedImages[orderedImages.length - 1].imageUrl, {
     kicker: "TRACECONNECT | A TRACEABLE JOURNEY",
@@ -886,12 +952,15 @@ async function renderTraceVideoFromImages({ images, stages, template = "A", prod
   });
   payload.process_image_urls = await Promise.all(orderedImages.map((image) => {
     const production = portfolio.find((item) => Number(item.id) === Number(image.plantationId));
-    const location = production?.location || "";
+    const coords = Number.isFinite(image.profileLatitude) && Number.isFinite(image.profileLongitude)
+      ? `Profile GPS ${image.profileLatitude.toFixed(5)}, ${image.profileLongitude.toFixed(5)}`
+      : "";
+    const location = [image.profileLocation || production?.location || "", coords].filter(Boolean).join(" | ");
     const detail = [location, image.date].filter(Boolean).join("  ·  ");
     return createTraceVideoFrame(image.imageUrl, {
       kicker: image.stage || production?.type || "TRACEABILITY RECORD",
-      title: production?.products?.[0] || image.name || production?.name || production?.type,
-      detail: detail || "A verified step in the product journey",
+      title: production?.products?.[0] || image.name || production?.type || "Production step",
+      detail: detail || "Profile location not recorded",
     });
   }));
   onProgress?.({ progress: 1, stage: "starting" });
@@ -965,8 +1034,8 @@ async function drawGeoOverlay(ctx, width, topY, panelHeight, details) {
   const mapY = boxY + Math.round((boxHeight - mapSize) / 2);
 
   // Draw leaflet map tiles directly if available in the DOM
-  const mapElement = document.getElementById("camera-leaflet-map");
-  if (mapElement) {
+  const mapElement = details.mapElement || document.getElementById("camera-leaflet-map");
+  if (mapElement && mapElement.querySelectorAll(".leaflet-tile").length > 0) {
     ctx.save();
     drawRoundedRect(ctx, mapX, mapY, mapSize, mapSize, mapRadius);
     ctx.clip();
@@ -1304,6 +1373,25 @@ function DataProvider({ children }) {
     }, "Failed to delete plantation");
   };
 
+  const updatePlantation = (pid, p) => {
+    return run(async () => {
+      const updated = await traceabilityApi.updatePlantation(pid, {
+        name: String(p.name || "").trim(),
+        location_description: String(p.location || "").trim(),
+        status: String(p.status || "active").toLowerCase(),
+      });
+      stabilizeTraceabilityViewport(() => {
+        setPlantations((prev) => prev.map((item) => Number(item.id) === Number(pid)
+          ? fromDbPlantation({ ...item, ...updated })
+          : item));
+        setFarms((prev) => prev.map((farm) => Number(farm.farm_id) === Number(updated.farm_id)
+          ? { ...farm, farm_location: updated.location_description }
+          : farm));
+      });
+      return updated;
+    }, "Failed to update production unit");
+  };
+
   const addCrop = (c) => {
     return run(async () => {
       if (!user?.id) throw new Error("Not logged in");
@@ -1524,6 +1612,9 @@ function DataProvider({ children }) {
         stage: img.stage,
         process_name: img.name,
         image_url: img.imageUrl,
+        profile_latitude: img.profileLatitude,
+        profile_longitude: img.profileLongitude,
+        profile_location: img.profileLocation,
       });
       stabilizeTraceabilityViewport(() => {
         setProcessImages((prev) => [...prev, fromDbProcessImage(created)]);
@@ -1551,6 +1642,9 @@ function DataProvider({ children }) {
         stage: updates.stage,
         process_name: updates.name,
         image_url: updates.imageUrl,
+        profile_latitude: updates.profileLatitude,
+        profile_longitude: updates.profileLongitude,
+        profile_location: updates.profileLocation,
       });
       stabilizeTraceabilityViewport(() => {
         setProcessImages((prev) => prev.map((x) => (x.id === iid ? fromDbProcessImage(updated) : x)));
@@ -1579,6 +1673,7 @@ function DataProvider({ children }) {
         batches,
         processImages,
         addPlantation,
+        updatePlantation,
         delPlantation,
         addCrop,
         updateCrop,
@@ -2252,12 +2347,15 @@ function StatCard({ icon, label, value, color }) {
 
 function GrowerDashboard({ navigate, toast }) {
   const { user } = useAuth();
-  const { plantations, crops, harvests, packings, addPlantation, delPlantation, selectedFarmId, loading, backendError } = useData();
+  const { plantations, crops, harvests, packings, addPlantation, updatePlantation, delPlantation, selectedFarmId, loading, backendError } = useData();
   const { confirm, dialog } = useConfirm();
   const [form, setForm] = useState({ type: "kotpad_handloom", name: "", location: "" });
   const [creating, setCreating] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [registrationStep, setRegistrationStep] = useState(1);
+  const [editingUnitId, setEditingUnitId] = useState(null);
+  const [unitEditForm, setUnitEditForm] = useState({ name: "", location: "", status: "active" });
+  const [savingUnitEdit, setSavingUnitEdit] = useState(false);
   const mine = plantations;
   const mineIds = new Set(mine.map((p) => Number(p.id)));
   const mineCrops = crops.filter((crop) => mineIds.has(Number(crop.plantationId)));
@@ -2343,6 +2441,38 @@ function GrowerDashboard({ navigate, toast }) {
     }
   };
 
+  const startUnitEdit = (unit) => {
+    setEditingUnitId(Number(unit.id));
+    setUnitEditForm({
+      name: unit.name || "",
+      location: unit.location || "",
+      status: String(unit.status || "Active").toLowerCase() === "active" ? "active" : "inactive",
+    });
+  };
+
+  const saveUnitEdit = async (unit) => {
+    const name = unitEditForm.name.trim();
+    const location = unitEditForm.location.trim();
+    if (!name || !location) {
+      toast("Production unit name and location are required.", "error");
+      return;
+    }
+    if (location !== String(unit.location || "").trim() && !isProductionLocationValid(unit.type, location)) {
+      toast(`Enter a valid ${getProductionTypeConfig(unit.type).badge} production location.`, "error");
+      return;
+    }
+    setSavingUnitEdit(true);
+    try {
+      await updatePlantation(unit.id, { name, location, status: unitEditForm.status });
+      setEditingUnitId(null);
+      toast("Production unit updated.", "success");
+    } catch (error) {
+      toast(getTraceabilityErrorMessage(error) || "Failed to update production unit.", "error");
+    } finally {
+      setSavingUnitEdit(false);
+    }
+  };
+
   return (
     <div className="page-container theme-grower production-dashboard-page">
       {dialog}
@@ -2421,10 +2551,39 @@ function GrowerDashboard({ navigate, toast }) {
                     <span className={`production-status ${String(p.status || "Active").toLowerCase() === "active" ? "is-active" : ""}`}>
                       {p.status || "Active"}
                     </span>
+                    <button className="icon-btn" type="button" onClick={() => startUnitEdit(p)} title="Edit production unit" aria-label={`Edit ${p.name}`}><FiEdit2 /></button>
                     <button className="icon-btn danger" onClick={(e) => { e.stopPropagation(); remove(p.id); }} title="Delete"><FiTrash2 /></button>
                   </div>
-                  <h3>{p.name}</h3>
-                  <p className="plantation-location"><FiMapPin /> {p.location || "Location not added"}</p>
+                  {editingUnitId === Number(p.id) ? (
+                    <div className="production-unit-edit-form">
+                      <label className="field-wrap">
+                        <span className="field-label">Production name</span>
+                        <input className="input" value={unitEditForm.name} onChange={(event) => setUnitEditForm((current) => ({ ...current, name: event.target.value }))} maxLength={180} />
+                      </label>
+                      <label className="field-wrap">
+                        <span className="field-label">Production location</span>
+                        <input className="input" value={unitEditForm.location} onChange={(event) => setUnitEditForm((current) => ({ ...current, location: event.target.value }))} maxLength={500} />
+                      </label>
+                      <label className="field-wrap">
+                        <span className="field-label">Status</span>
+                        <select className="input" value={unitEditForm.status} onChange={(event) => setUnitEditForm((current) => ({ ...current, status: event.target.value }))}>
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                        </select>
+                      </label>
+                      <div className="production-unit-edit-actions">
+                        <button className="btn btn-outline" type="button" onClick={() => setEditingUnitId(null)} disabled={savingUnitEdit}>Cancel</button>
+                        <button className="btn btn-primary" type="button" onClick={() => saveUnitEdit(p)} disabled={savingUnitEdit}>
+                          {savingUnitEdit ? <LoadingIndicator label="Saving..." /> : <><FiCheck /> Save changes</>}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <h3>{p.name}</h3>
+                      <p className="plantation-location"><FiMapPin /> {p.location || "Location not added"}</p>
+                    </>
+                  )}
                   {!locationValid && (
                     <p className="production-location-warning" role="status">
                       <FiAlertTriangle /> Location does not match the selected category's registered region.
@@ -3159,8 +3318,8 @@ function PlantationDetail({ plantationId, toast }) {
               <span className="production-video-kicker">YOUR JOURNEY, READY TO SHARE</span>
               <h3>Generate Traceability Video</h3>
               <p>{hasPortfolioVideoImages
-                ? "Create a multi-industry video from your saved production evidence and view it in Trace Captures."
-                : "Capture or upload a process photo to make a video from your saved production evidence."}</p>
+                ? "Create a product journey video from your saved process evidence and view it in Trace Captures."
+                : "Capture or upload process photos to build a product journey video."}</p>
             </div>
           </div>
           {user?.video_url && user?.video_locked ? (
@@ -3183,6 +3342,7 @@ function PlantationDetail({ plantationId, toast }) {
 }
 
 function ProcessEntries({ stage, displayStage = stage, plantationId, location = "", pImgs, addProcessImage, delProcessImage, confirm, toast, enabled = true, variant = "process", giProductLabel = "GI TAGGED", initialName = "" }) {
+  const { user } = useAuth();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [processCaptureMode, setProcessCaptureMode] = useState(false);
   const [previewEntry, setPreviewEntry] = useState(null);
@@ -3198,10 +3358,30 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
   const isGiCertificate = variant === "gi-certificate";
   const shouldStampGiLogo = isGiCertificate && !processCaptureMode;
   const defaultEntryName = isGiCertificate ? "Kotpad GI Tag Certificate" : "";
+  const profileLocation = user?.profile_location || getUserSignupLocation(user) || location;
 
-  const uploadAndSave = async (imageUrl, entryName, successMessage) => {
+  const uploadAndSave = async (imageUrl, entryName, successMessage, options = {}) => {
+    const processName = entryName || defaultEntryName || "Process Capture";
+    const passedCoordinates = getProfileCoordinates({
+      latitude: options.profileCoordinates?.latitude,
+      longitude: options.profileCoordinates?.longitude,
+    });
+    const profileCoordinates = Number.isFinite(passedCoordinates.latitude) && Number.isFinite(passedCoordinates.longitude)
+      ? passedCoordinates
+      : await resolveProfileCoordinates(user);
+    const taggedImage = isPdfUrl(imageUrl) || options.alreadyGeotagged
+      ? imageUrl
+      : await addUploadedImageMetadata(imageUrl, {
+          processName,
+          stage: displayStage,
+          date: formatDateTime(new Date()),
+          location: profileLocation,
+          profileCoordinates,
+          stampGi: shouldStampGiLogo && !options.giAlreadyStamped,
+          giProductLabel,
+        });
     const uploaded = await traceabilityApi.uploadTraceabilityImage({
-      data_url: imageUrl,
+      data_url: taggedImage,
       plantation_id: plantationId,
       stage,
     });
@@ -3210,9 +3390,12 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
     await addProcessImage({
       plantationId,
       stage,
-      name: entryName || defaultEntryName || "Process Capture",
+      name: processName,
       date: TODAY,
       imageUrl: url,
+      profileLatitude: profileCoordinates.latitude,
+      profileLongitude: profileCoordinates.longitude,
+      profileLocation,
     });
     toast(successMessage, "success");
   };
@@ -3263,7 +3446,7 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
       } else {
         const stampedImage = await addGiCertificateStampToImage(dataUrl);
         await Promise.all([
-          uploadAndSave(stampedImage, defaultEntryName, "GI certificate uploaded"),
+          uploadAndSave(stampedImage, defaultEntryName, "GI certificate uploaded", { giAlreadyStamped: true }),
           delay(400),
         ]);
       }
@@ -3297,17 +3480,9 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
     const entryName = name.trim();
     try {
       const dataUrl = await readFileAsDataUrl(file);
-      let finalImageUrl = dataUrl;
-      finalImageUrl = await addUploadedImageMetadata(dataUrl, {
-        processName: entryName,
-        date: TODAY,
-        location,
-        stampGi: shouldStampGiLogo,
-        giProductLabel,
-      });
       await Promise.all([
         uploadAndSave(
-          finalImageUrl,
+          dataUrl,
           entryName,
           shouldStampGiLogo ? "GI-tagged image uploaded" : "Image uploaded"
         ),
@@ -3377,7 +3552,7 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
           setProcessCaptureMode(false);
         }}
         saving={isSaving}
-        onUse={async (imageUrl) => {
+        onUse={async (imageUrl, profileCoords) => {
           if (isSaving || !imageUrl) return;
           setIsSaving(true);
           try {
@@ -3386,6 +3561,7 @@ function ProcessEntries({ stage, displayStage = stage, plantationId, location = 
                 imageUrl,
                 pendingName,
                 isGiCertificate && !processCaptureMode ? "GI certificate captured" : shouldStampGiLogo ? "GI-tagged image uploaded" : "Image uploaded",
+                { alreadyGeotagged: true, profileCoordinates: profileCoords },
               ),
               delay(400),
             ]);
@@ -3548,7 +3724,7 @@ function GeoCameraModal({
   const [error, setError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mapCoords, setMapCoords] = useState({ lat: 20.2961, lon: 85.8245 });
+  const [mapCoords, setMapCoords] = useState({ lat: null, lon: null });
   const [geocodedAddress, setGeocodedAddress] = useState("");
 
   useEffect(() => {
@@ -3608,17 +3784,24 @@ function GeoCameraModal({
   useEffect(() => {
     if (!open) return undefined;
 
-    const signupLoc = getUserSignupLocation(user);
-    setGeocodedAddress(signupLoc || "Odisha, India");
+    const signupLoc = user?.profile_location || getUserSignupLocation(user);
+    setGeocodedAddress(signupLoc || "Profile location unavailable");
 
     let isCancelled = false;
 
     (async () => {
-      let resolvedLat = 20.2961;
-      let resolvedLon = 85.8245;
+      let resolvedLat = null;
+      let resolvedLon = null;
       let signupCoordsResolved = false;
 
-      if (signupLoc) {
+      const profileCoords = getProfileCoordinates(user);
+      if (Number.isFinite(profileCoords.latitude) && Number.isFinite(profileCoords.longitude)) {
+        resolvedLat = profileCoords.latitude;
+        resolvedLon = profileCoords.longitude;
+        signupCoordsResolved = true;
+      }
+
+      if (!signupCoordsResolved && signupLoc) {
         try {
           const res = await fetch(
             `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=1&q=${encodeURIComponent(signupLoc)}`,
@@ -3634,32 +3817,6 @@ function GeoCameraModal({
           // ignore
         }
 
-        if (!signupCoordsResolved) {
-          const gps = user?.gps_coordinates || "";
-          if (gps.includes(",")) {
-            const [latStr, lonStr] = gps.split(",");
-            resolvedLat = parseFloat(latStr.trim()) || resolvedLat;
-            resolvedLon = parseFloat(lonStr.trim()) || resolvedLon;
-            signupCoordsResolved = true;
-          } else if (user?.latitude && user?.longitude) {
-            resolvedLat = parseFloat(user.latitude) || resolvedLat;
-            resolvedLon = parseFloat(user.longitude) || resolvedLon;
-            signupCoordsResolved = true;
-          }
-        }
-      }
-
-      if (!signupCoordsResolved && !signupLoc) {
-        try {
-          const coords = await getCurrentLocation();
-          const isSwissMock = Math.abs(coords.latitude - 47.4) < 1.0 && Math.abs(coords.longitude - 8.5) < 1.0;
-          if (!isSwissMock) {
-            resolvedLat = coords.latitude;
-            resolvedLon = coords.longitude;
-          }
-        } catch {
-          // ignore
-        }
       }
 
       if (isCancelled) return;
@@ -3670,7 +3827,7 @@ function GeoCameraModal({
       if (isCancelled) return;
 
       const mapElement = document.getElementById("camera-leaflet-map");
-      if (mapElement && window.L) {
+      if (mapElement && window.L && Number.isFinite(resolvedLat) && Number.isFinite(resolvedLon)) {
         if (mapRef.current) {
           try {
             mapRef.current.remove();
@@ -3821,7 +3978,7 @@ function GeoCameraModal({
             <button className="btn btn-outline" onClick={capture} disabled={busy || saving}>
               {busy ? <LoadingIndicator label="Capturing..." /> : captureLabel}
             </button>
-            <button className="btn btn-primary" onClick={() => { void onUse(previewUrl); }} disabled={!previewUrl || busy || saving}>
+            <button className="btn btn-primary" onClick={() => { void onUse(previewUrl, { latitude: mapCoords.lat, longitude: mapCoords.lon }); }} disabled={!previewUrl || busy || saving}>
               {saving ? <LoadingIndicator label="Using photo..." /> : useLabel}
             </button>
           </div>
@@ -5296,7 +5453,7 @@ function ProcessGalleryPage({ toast }) {
     if (ok) delProcessImage(id);
   };
 
-  const recaptureImage = async (imageUrl) => {
+  const recaptureImage = async (imageUrl, profileCoordinates) => {
     if (!recapturingImage || recaptureSaving || !imageUrl) return;
     setRecaptureSaving(true);
     try {
@@ -5311,6 +5468,9 @@ function ProcessGalleryPage({ toast }) {
         stage: recapturingImage.stage,
         name: recapturingImage.name || "Process Capture",
         imageUrl: uploaded.url,
+        profileLatitude: profileCoordinates?.latitude,
+        profileLongitude: profileCoordinates?.longitude,
+        profileLocation: user?.profile_location || getUserSignupLocation(user),
       });
       setRecapturingImage(null);
       toast("Photo recaptured", "success");
@@ -5335,9 +5495,16 @@ function ProcessGalleryPage({ toast }) {
       const dataUrl = await readFileAsDataUrl(file);
       const targetPlantation = plantationById.get(Number(reuploadingImage.plantationId));
       const targetConfig = getProductionTypeConfig(targetPlantation?.type || "kotpad_handloom");
-      const finalImageUrl = isGiLogoProduction(targetConfig.mode)
-        ? await addGiCertificateStampToImage(dataUrl, targetConfig.badge || "GI TAGGED")
-        : dataUrl;
+      const profileCoordinates = await resolveProfileCoordinates(user);
+      const finalImageUrl = await addUploadedImageMetadata(dataUrl, {
+        processName: reuploadingImage.name || "Process Capture",
+        stage: reuploadingImage.stage,
+        date: formatDateTime(new Date()),
+        location: user?.profile_location || getUserSignupLocation(user) || targetPlantation?.location,
+        profileCoordinates,
+        stampGi: isGiLogoProduction(targetConfig.mode),
+        giProductLabel: targetConfig.badge || "GI TAGGED",
+      });
       const uploaded = await traceabilityApi.uploadTraceabilityImage({
         data_url: finalImageUrl,
         plantation_id: reuploadingImage.plantationId,
@@ -5349,6 +5516,9 @@ function ProcessGalleryPage({ toast }) {
         stage: reuploadingImage.stage,
         name: reuploadingImage.name || "Process Capture",
         imageUrl: uploaded.url,
+        profileLatitude: profileCoordinates.latitude,
+        profileLongitude: profileCoordinates.longitude,
+        profileLocation: user?.profile_location || getUserSignupLocation(user),
       });
       toast("Photo re-uploaded", "success");
     } catch (error) {

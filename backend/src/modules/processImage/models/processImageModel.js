@@ -8,9 +8,12 @@ exports.createProcessImage = async (data) => {
       plantation_id,
       stage,
       process_name,
-      image_url
+      image_url,
+      profile_latitude,
+      profile_longitude,
+      profile_location
     )
-    VALUES ($1, $2, $3, $4, $5)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     RETURNING *;
   `;
 
@@ -20,6 +23,9 @@ exports.createProcessImage = async (data) => {
     data.stage,
     data.process_name,
     data.image_url,
+    data.profile_latitude ?? null,
+    data.profile_longitude ?? null,
+    data.profile_location ?? null,
   ]);
 };
 
@@ -54,7 +60,7 @@ exports.updateProcessImage = async (id, data) => {
     idColumn: 'id',
     idValue: id,
     data,
-    allowedFields: ['plantation_id', 'stage', 'process_name', 'image_url'],
+    allowedFields: ['plantation_id', 'stage', 'process_name', 'image_url', 'profile_latitude', 'profile_longitude', 'profile_location'],
   });
 
   if (!built) return db.query('SELECT * FROM process_images WHERE id = $1;', [id]);

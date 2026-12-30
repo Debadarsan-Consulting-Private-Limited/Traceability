@@ -20,7 +20,7 @@ def get_template_bg_clip(width, height, duration):
 def build_intro_base(intro_logo, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    photo_w, photo_h = int(width * 0.82), int(height * 0.82)
+    photo_w, photo_h = int(width * 0.94), int(height * 0.94)
     bg = safe_image_clip(intro_logo, photo_w, photo_h, label="intro background")
     bg = apply_cinematic_motion(bg, duration, photo_w, photo_h, zoom=0.04, dx=0, dy=0)
     bg = bg.set_position(("center", "center"))
@@ -36,7 +36,7 @@ def build_intro_base(intro_logo, duration, width, height):
 def build_split_base(farmer_img, farm_img, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    content_w, content_h = int(width * 0.82), int(height * 0.82)
+    content_w, content_h = int(width * 0.94), int(height * 0.94)
     left_w = content_w // 2
     
     left = fit_to_half(farmer_img, "left", content_w, content_h).set_duration(duration)
@@ -59,7 +59,7 @@ def build_split_base(farmer_img, farm_img, duration, width, height):
 def build_process_base(img_path, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    photo_w, photo_h = int(width * 0.82), int(height * 0.82)
+    photo_w, photo_h = int(width * 0.94), int(height * 0.94)
     clip = safe_image_clip(img_path, photo_w, photo_h, label="process image").set_duration(duration)
     clip = apply_cinematic_motion(clip, duration, photo_w, photo_h, zoom=0.04, dx=12, dy=-6)
     clip = clip.set_position(("center", "center"))
@@ -75,7 +75,7 @@ def build_process_base(img_path, duration, width, height):
 def build_end_base(end_img, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    photo_w, photo_h = int(width * 0.82), int(height * 0.82)
+    photo_w, photo_h = int(width * 0.94), int(height * 0.94)
     clip = safe_image_clip(end_img, photo_w, photo_h, label="end image").set_duration(duration)
     clip = apply_cinematic_motion(clip, duration, photo_w, photo_h, zoom=0.04, dx=-10, dy=-6)
     clip = clip.set_position(("center", "center"))
@@ -109,7 +109,7 @@ def build_end_a(end_img, duration, width, height):
 def build_intro_b(intro_logo, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    photo_w, photo_h = int(width * 0.82), int(height * 0.82)
+    photo_w, photo_h = int(width * 0.94), int(height * 0.94)
     bg = safe_image_clip(intro_logo, photo_w, photo_h, label="intro background")
     bg = apply_cinematic_motion(bg, duration, photo_w, photo_h, zoom=0.04, dx=0, dy=0)
     bg = bg.set_position(("center", "center"))
@@ -149,7 +149,7 @@ def build_end_b(end_img, duration, width, height):
 def build_intro_c(intro_logo, duration, width, height):
     bg_template = get_template_bg_clip(width, height, duration)
     
-    photo_w, photo_h = int(width * 0.82), int(height * 0.82)
+    photo_w, photo_h = int(width * 0.94), int(height * 0.94)
     bg = safe_image_clip(intro_logo, photo_w, photo_h, label="intro background")
     bg = apply_cinematic_motion(bg, duration, photo_w, photo_h, zoom=0.04, dx=0, dy=0)
     bg = bg.set_position(("center", "center"))

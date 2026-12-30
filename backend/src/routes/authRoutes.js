@@ -282,6 +282,8 @@ function userSelectSql(whereClause) {
       country,
       pincode,
       gps_coordinates,
+      latitude,
+      longitude,
       is_verified,
       verification_status
     FROM users
@@ -372,6 +374,8 @@ async function insertUser(data) {
       country,
       pincode,
       gps_coordinates,
+      latitude,
+      longitude,
       is_verified,
       verification_status
     `,
@@ -450,6 +454,8 @@ function authResponse(user) {
       country: user.country || '',
       pincode: user.pincode || '',
       gps_coordinates: user.gps_coordinates || '',
+      latitude: user.latitude ?? null,
+      longitude: user.longitude ?? null,
       is_verified: Boolean(user.is_verified),
       mobile_verified: Boolean(user.mobile_verified),
       email_verified: Boolean(user.email_verified),

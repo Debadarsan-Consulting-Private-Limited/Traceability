@@ -65,6 +65,9 @@ export function storeAuth({ access_token, refresh_token, user, remember = true }
       country: persistedUser.country,
       profile_location: persistedUser.profile_location,
       pincode: persistedUser.pincode,
+      gps_coordinates: persistedUser.gps_coordinates,
+      latitude: persistedUser.latitude,
+      longitude: persistedUser.longitude,
     }));
   }
 }
@@ -201,6 +204,10 @@ export const traceabilityApi = {
 
   createPlantation: (payload) => apiRequest("/api/traceability/plantations", {
     method: "POST",
+    body: JSON.stringify(payload),
+  }),
+  updatePlantation: (id, payload) => apiRequest(`/api/traceability/plantations/${encodeURIComponent(id)}`, {
+    method: "PUT",
     body: JSON.stringify(payload),
   }),
   deletePlantation: (id) => apiRequest(`/api/traceability/plantations/${encodeURIComponent(id)}`, {
