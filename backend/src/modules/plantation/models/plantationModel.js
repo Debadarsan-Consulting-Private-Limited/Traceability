@@ -11,6 +11,7 @@ const PRODUCTION_TYPES = new Set([
   'vermicompost',
   'pesticides',
   'mobile_refurbishable',
+  'berhampur_patta',
 ]);
 const DEFAULT_PRODUCTION_TYPE = 'kotpad_handloom';
 

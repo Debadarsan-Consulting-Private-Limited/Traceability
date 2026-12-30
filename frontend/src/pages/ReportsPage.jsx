@@ -18,6 +18,7 @@ import "../styles/ReportsPage.css";
 function categoryLabel(type) {
   switch (type) {
     case "kotpad_handloom": return "Fabric Batches";
+    case "berhampur_patta": return "Textile Batches";
     case "sambalpuri_bandha": return "Textile Batches";
     case "bee": return "Honey Batches";
     case "shrimp": return "Harvest Batches";

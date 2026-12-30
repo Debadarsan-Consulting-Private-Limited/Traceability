@@ -883,10 +883,10 @@ def render_video(
         CROSSFADE = float(os.getenv("CROSSFADE", "0"))
     except Exception:
         CROSSFADE = 0.0
-    try:
-        TRANSITION_DUR = float(os.getenv("TRANSITION_DUR", "0.6"))
-    except Exception:
-        TRANSITION_DUR = 0.6
+    # Transition effects are intentionally disabled in utils.apply_transition_pair.
+    # Keep adjoining shots contiguous too; otherwise the timeline still overlaps
+    # clips and cuts them short, making the previous animation flash at the join.
+    TRANSITION_DUR = 0.0
 
     stage_bar = tqdm(total=8, desc="Pipeline stages") if tqdm is not None else None
 

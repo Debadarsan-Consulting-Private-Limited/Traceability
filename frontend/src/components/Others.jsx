@@ -46,6 +46,12 @@ import SambalpuriBandhaProductionFields, {
   buildSambalpuriProductPayload,
   createSambalpuriInitialFields,
 } from "../pages/SambalpuriBandhaProduction";
+import BerhampurPattaProductionFields, {
+  BERHAMPUR_PATTA_CONFIG,
+  BERHAMPUR_PATTA_SECTIONS,
+  buildBerhampurPattaDetails,
+  createBerhampurPattaInitialFields,
+} from "../pages/BerhampurPattaProduction";
 import BeeProductionFields from "../pages/HoneyProduction";
 import {
   BEE_PRODUCTION_CONFIG,
@@ -924,7 +930,7 @@ async function renderTraceVideoFromImages({ images, stages, template = "A", prod
 }
 
 function isGiLogoProduction(mode) {
-  return mode === "kotpad_handloom" || mode === "kancheepuram_silk" || mode === "sambalpuri_bandha";
+  return mode === "kotpad_handloom" || mode === "kancheepuram_silk" || mode === "sambalpuri_bandha" || mode === "berhampur_patta";
 }
 
 async function drawGeoOverlay(ctx, width, topY, panelHeight, details) {
@@ -1786,7 +1792,7 @@ const UNIT_OPTIONS = ["kg", "ton", "count", "litre", "jar", "box", "pack", "piec
 const PACKAGING_METHOD_OPTIONS = ["Bag", "Sack", "Box", "Bottle / Jar", "Vacuum Pack", "Cold Chain Pack", "Bulk Crate", "Handmade Pack", "Other"];
 const TRANSPORT_METHOD_OPTIONS = ["Road Transport", "Refrigerated Vehicle", "Rail", "Air Cargo", "Sea Freight", "Courier", "Other"];
 const COLD_STORAGE_OPTIONS = ["Not Required", "Required", "Available", "Not Available"];
-const TRACE_STAGES = ["Ponds", "Apiaries", "Kotpad Fabric", "Sambalpuri Product", "Monitoring", "Verification", "Harvest", "Packing"];
+const TRACE_STAGES = ["Ponds", "Apiaries", "Kotpad Fabric", "Berhampur Patta Textile", "Sambalpuri Product", "Monitoring", "Verification", "Harvest", "Packing"];
 const SHARED_TRACE_STAGES = ["Monitoring", "Verification", "Harvest", "Packing"];
 const BEE_SECTION_NAMES = ["Beekeeper / Producer Details", "Apiary & Individual Hive Registry", "Harvest Details", "Processing & Quality Assurance", "Batch & Packaging Details", "GI Recognition & Certification"];
 const STANDARD_STAGE_NAMES = ["Production Details", "Monitoring", "Verification", "Harvest", "Packing"];
@@ -1806,8 +1812,17 @@ const KOTPAD_STATUS_FIELDS = [
   ["Batch Identity & Verification", [["Batch Number", "Batch Number"], ["QR Verification Code", "QR Verification Code"], ["Production Unit ID", "Production Unit ID"], ["Inspection Status", "Inspection Status"], ["Quality Grade", "Quality Grade"]]],
   ["Product & Marketplace Details", [["Available Stock", "Available Stock"], ["Marketplace Visibility", "Marketplace Visibility"], ["Product Images", "Product Images"]]],
 ];
+const BERHAMPUR_STATUS_FIELDS = [
+  ["Production Unit Registration", [["Product Name", "Product Name"], ["GI Product Name", "GI Product Name"], ["GI Application Number", "GI Application Number"], ["District", "District"], ["Region / Cluster", "Region / Cluster"]]],
+  ["Producer / Weaver Details", [["Weaver Name", "Weaver Name"], ["Weaver ID", "Weaver ID"], ["Organization Type", "Organization Type"], ["Contact Number", "Contact Number"], ["Address", "Address"]]],
+  ["Silk & Raw Material Details", [["Fabric Type", "Fabric Type"], ["Silk Type", "Silk Type"], ["Yarn Source", "Yarn Source"], ["Warp Yarn Details", "Warp Yarn Details"], ["Weft Yarn Details", "Weft Yarn Details"], ["Dye Type", "Dye Type"]]],
+  ["Weaving & Production Details", [["Product Type", "Product Type"], ["Weaving Arrangement", "Weaving Arrangement"], ["Design Pattern", "Design Pattern"], ["Kumbha Motif", "Kumbha Motif"], ["Pallu Design", "Pallu Design"], ["Color Combination", "Color Combination"]]],
+  ["Batch Identity & Verification", [["Batch Number", "Batch Number"], ["QR Verification Code", "QR Verification Code"], ["Production Unit ID", "Production Unit ID"], ["Inspection Status", "Inspection Status"]]],
+  ["Product & Marketplace Details", [["Available Stock", "Available Stock"], ["Marketplace Visibility", "Marketplace Visibility"]]],
+];
 const PRODUCTION_TYPE_CONFIG = {
   kotpad_handloom: KOTPAD_PRODUCTION_CONFIG,
+  berhampur_patta: BERHAMPUR_PATTA_CONFIG,
   kancheepuram_silk: KANCHEEPURAM_PRODUCTION_CONFIG,
   sambalpuri_bandha: SAMBALPURI_PRODUCTION_CONFIG,
   bee: BEE_PRODUCTION_CONFIG,
@@ -1819,6 +1834,7 @@ const PRODUCTION_TYPE_CONFIG = {
 };
 const PRODUCTION_TYPE_ICONS = {
   kotpad_handloom: FiSun,
+  berhampur_patta: FiSun,
   kancheepuram_silk: FiSun,
   sambalpuri_bandha: FiAperture,
   bee: FiSun,
@@ -1840,7 +1856,7 @@ function ProductionTypeMark({ type, size = 18 }) {
 
 const PRODUCTION_TYPES = Object.values(PRODUCTION_TYPE_CONFIG);
 const PRODUCTION_CATEGORY_GROUPS = [
-  { label: "Handlooms", options: ["sambalpuri_bandha", "kotpad_handloom", "kancheepuram_silk"] },
+  { label: "Handlooms", options: ["sambalpuri_bandha", "kotpad_handloom", "kancheepuram_silk", "berhampur_patta"] },
   { label: "Aquaculture", options: ["shrimp", "fish"] },
   { label: "Organic Manures", options: ["vermicompost"] },
   { label: "Apiculture", options: ["bee"] },
@@ -1855,6 +1871,7 @@ const MOBILE_LOCATION_SUGGESTIONS = [
 ];
 const PRODUCTION_ID_CODES = {
   kotpad_handloom: ["HND", "KT"],
+  berhampur_patta: ["HND", "BP"],
   kancheepuram_silk: ["HND", "KS"],
   sambalpuri_bandha: ["HND", "SB"],
   shrimp: ["AQC", "SR"],
@@ -1870,6 +1887,7 @@ function getProductionUnitId(type, sequence) {
 }
 const PRODUCTION_FIELD_COMPONENTS = {
   kotpad_handloom: KotpadHandloomProductionFields,
+  berhampur_patta: BerhampurPattaProductionFields,
   kancheepuram_silk: KancheepuramSilkProductionFields,
   sambalpuri_bandha: SambalpuriBandhaProductionFields,
   bee: BeeProductionFields,
@@ -1881,6 +1899,7 @@ const PRODUCTION_FIELD_COMPONENTS = {
 };
 const PRODUCTION_INITIAL_FIELDS = {
   kotpad_handloom: createKotpadInitialFields,
+  berhampur_patta: createBerhampurPattaInitialFields,
   kancheepuram_silk: createKancheepuramInitialFields,
   sambalpuri_bandha: createSambalpuriInitialFields,
   bee: createBeeInitialFields,
@@ -1892,6 +1911,7 @@ const PRODUCTION_INITIAL_FIELDS = {
 };
 const PRODUCTION_DETAIL_BUILDERS = {
   kotpad_handloom: buildKotpadDetails,
+  berhampur_patta: buildBerhampurPattaDetails,
   kancheepuram_silk: buildKancheepuramDetails,
   sambalpuri_bandha: buildSambalpuriDetails,
   bee: buildBeeDetails,
@@ -1999,6 +2019,7 @@ function getCompactCropSummary(mode, variety) {
   const { primary, details } = parseDetailsText(variety);
   const labelSets = {
     kotpad_handloom: ["Batch Number", "QR Verification Code", "Inspection Status"],
+    berhampur_patta: ["Batch Number", "QR Verification Code", "Inspection Status"],
     sambalpuri_bandha: ["Batch Number", "QR Verification Code", "Inspection Status"],
   };
   const labels = labelSets[mode] || [];
@@ -2479,6 +2500,7 @@ function GrowerDashboard({ navigate, toast }) {
                   )}
                   {form.type === "kotpad_handloom" && <span className="production-location-hint">Enter Koraput, Odisha. The unit location is not copied from your profile.</span>}
                   {form.type === "sambalpuri_bandha" && <span className="production-location-hint">Use an associated Odisha district such as Bargarh or Sambalpur.</span>}
+                  {form.type === "berhampur_patta" && <span className="production-location-hint">Enter the actual weaving location in the Berhampur / Ganjam area.</span>}
                 </div>
                 <div className="production-registration-actions">
                   <button className="btn btn-outline" type="button" onClick={() => setRegistrationStep(1)}>Back</button>
@@ -2716,14 +2738,16 @@ function PlantationDetail({ plantationId, toast }) {
     .sort((a, b) => Number(a.id) - Number(b.id))
     .findIndex((unit) => Number(unit.id) === plantationIdNum) + 1;
   const productionUnitId = getProductionUnitId(plantation.type, productionSequence || 1);
-  const isKotpad = L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" || L.mode === "mobile_refurbishable";
+  const isKotpad = L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" || L.mode === "mobile_refurbishable" || L.mode === "berhampur_patta";
   const isKancheepuram = L.mode === "kancheepuram_silk";
   const isBee = L.mode === "bee";
-  const isTextile = ["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode);
+  const isTextile = ["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode);
   const productionSectionNames = isKancheepuram
     ? KANCHEEPURAM_SECTIONS
-    : L.mode === "mobile_refurbishable"
+      : L.mode === "mobile_refurbishable"
       ? MOBILE_REFURBISHABLE_SECTIONS
+      : productionMode === "berhampur_patta"
+        ? BERHAMPUR_PATTA_SECTIONS
       : productionMode === "sambalpuri_bandha"
         ? ["Producer Registration", "Raw Material & Design Details", "Weaving & Production Details", "Batch Identity & GI Verification", "Product Images & Marketplace"]
         : KOTPAD_SECTION_NAMES;
@@ -2757,6 +2781,7 @@ function PlantationDetail({ plantationId, toast }) {
   const sectionIsSaved = (index, sectionName) => savedProductionDetails.some((details) => {
     const configuredFields = sectionFields?.[index]?.[1].map(([, key]) => key)
       || (productionMode === "sambalpuri_bandha" ? SAMBALPURI_SECTION_FIELDS[index]?.[1] : null)
+      || (productionMode === "berhampur_patta" ? BERHAMPUR_STATUS_FIELDS[index]?.[1].map(([, key]) => key) : null)
       || (productionMode === "kotpad_handloom" ? KOTPAD_STATUS_FIELDS[index]?.[1].map(([, key]) => key) : null);
     if (configuredFields) {
       const keys = configuredFields;
@@ -2766,6 +2791,7 @@ function PlantationDetail({ plantationId, toast }) {
   });
   const fieldsForStatusSection = (index) => sectionFields?.[index]?.[1].map(([label, key]) => [key, label])
     || (productionMode === "sambalpuri_bandha" ? SAMBALPURI_SECTION_FIELDS[index]?.[1].map((key) => [key, key]) : null)
+    || (productionMode === "berhampur_patta" ? BERHAMPUR_STATUS_FIELDS[index]?.[1] : null)
     || (productionMode === "kotpad_handloom" ? KOTPAD_STATUS_FIELDS[index]?.[1] : null);
   const sectionStatusRecords = isKotpad || productionMode === "sambalpuri_bandha"
     ? statusNames.map((name, index) => savedProductionDetails.filter(() => sectionIsSaved(index, name)).map((details) => Object.fromEntries(
@@ -3777,21 +3803,31 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
     }
     if (Object.keys(savedFields).length) setF((current) => ({ ...current, ...savedFields }));
   }, [isBee, pCrops, plantationId, setF]);
-  const isKotpad = mode === "kotpad_handloom" || mode === "kancheepuram_silk";
+  const isBerhampurPatta = mode === "berhampur_patta";
+  const isKotpad = mode === "kotpad_handloom" || mode === "kancheepuram_silk" || isBerhampurPatta;
   const isKancheepuram = mode === "kancheepuram_silk";
   const isMobileRefurbishable = mode === "mobile_refurbishable";
   const isSectionedProduction = isKotpad || isMobileRefurbishable;
   const kotpadSections = [
-    ...(isMobileRefurbishable ? MOBILE_REFURBISHABLE_SECTIONS : isKancheepuram ? KANCHEEPURAM_SECTIONS : mode === "sambalpuri_bandha" ? SAMBALPURI_SECTION_FIELDS.map(([name]) => name) : KOTPAD_SECTION_NAMES),
+    ...(isMobileRefurbishable ? MOBILE_REFURBISHABLE_SECTIONS : isKancheepuram ? KANCHEEPURAM_SECTIONS : isBerhampurPatta ? BERHAMPUR_PATTA_SECTIONS : mode === "sambalpuri_bandha" ? SAMBALPURI_SECTION_FIELDS.map(([name]) => name) : KOTPAD_SECTION_NAMES),
   ];
+  const sectionEvidenceStage = isBerhampurPatta
+    ? ({ 2: "Berhampur Raw Material", 3: "Berhampur Production", 5: "Berhampur Product" })[activeSection]
+    : null;
   const [savedSections, setSavedSections] = useState(() => {
     try { return JSON.parse(localStorage.getItem(`kotpad-sections-${plantationId}`) || "[]"); } catch { return []; }
   });
   const saveSection = async () => {
     const selectedProductType = f.name === "Other" ? f.customName : f.name;
-    const name = selectedProductType || (isMobileRefurbishable ? "Mobile Device Passport" : isKancheepuram ? "Kancheepuram Silk Batch" : isKotpad ? "Kotpad Fabric Batch" : isBee ? "Honey Production" : "");
+    const name = selectedProductType || (isMobileRefurbishable ? "Mobile Device Passport" : isKancheepuram ? "Kancheepuram Silk Batch" : isBerhampurPatta ? "Berhampur Patta Batch" : isKotpad ? "Kotpad Fabric Batch" : isBee ? "Honey Production" : "");
     if (isSectionedProduction) {
-      const requiredBySection = isKancheepuram ? {} : {
+      const requiredBySection = isKancheepuram ? {} : isBerhampurPatta ? {
+        1: ["weaverName", "weaverId", "organizationType", ...(f.organizationType === "Other" ? ["organizationName"] : []), "contactNumber", "address"],
+        2: ["fabricType", "silkType", "yarnSource", "warpYarnDetails", "weftYarnDetails", "zariUsed", ...(f.zariUsed === "Yes" ? ["zariType"] : []), "dyeType"],
+        3: ["name", ...(f.name === "Other" ? ["customName"] : []), "loomType", "weavingTechnique", "weavingArrangement", "designPattern", "kumbhaMotif", "palluDesign", "reversibleWeave", "colorCombination", "sowingDate", "expectedHarvest", "numberOfWeavers"],
+        4: ["batchNumber", "qrVerificationCode", "productionUnitId", "weaverId", "giProductName", "inspectionStatus"],
+        5: ["availableStock", "marketplaceVisibility"],
+      } : {
         1: ["weaverName", "weaverId", "organizationType", ...(f.organizationType === "Other" ? ["organizationName"] : []), "contactNumber", "address"],
         2: ["fabricType", "yarnSource", "naturalDyeUsed"],
         3: ["name", ...(f.name === "Other" ? ["customName"] : []), "loomType", "weavingTechnique", "designPattern", "colorCombination", "sowingDate", "expectedHarvest"],
@@ -3805,12 +3841,11 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
         toast(`Complete the required ${missing.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)} field`, "error");
         return;
       }
-      if (!isKancheepuram && activeSection === 3 && !pImgs.some((image) => image.stage === "Kotpad Production")) {
-        toast("Upload a production image before saving this section", "error");
-        return;
-      }
-      if (!isKancheepuram && activeSection === 5 && !pImgs.some((image) => image.stage === "Kotpad Product")) {
-        toast("Upload a product image before saving this section", "error");
+      const imageStage = isBerhampurPatta
+        ? ({ 2: "Berhampur Raw Material", 3: "Berhampur Production", 5: "Berhampur Product" })[activeSection]
+        : ({ 3: "Kotpad Production", 5: "Kotpad Product" })[activeSection];
+      if (!isKancheepuram && imageStage && !pImgs.some((image) => image.stage === imageStage)) {
+        toast(`Upload a ${imageStage.toLowerCase()} image before saving this section`, "error");
         return;
       }
     }
@@ -3872,7 +3907,7 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
   };
   return (
     <>
-      <WorkflowSection title={isKotpad ? `Section ${activeSection + 1} — ${kotpadSections[activeSection]}` : isBee ? BEE_SECTION_NAMES[beeSection] : `Register ${L.crop}`}>
+      <WorkflowSection title={isSectionedProduction ? `Section ${activeSection + 1} — ${kotpadSections[activeSection]}` : isBee ? BEE_SECTION_NAMES[beeSection] : `Register ${L.crop}`}>
         {isSectionedProduction && !isBee && (
           <div className="kotpad-section-progress" aria-label="Kotpad section progress">
             {kotpadSections.map((section, index) => (
@@ -3961,8 +3996,8 @@ function CropsStep({ L, activeSection, setActiveSection, plantationName, plantat
         )}
       </WorkflowSection>
       <ProcessEntries
-        stage={isSectionedProduction ? `${L.label} ${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
-        displayStage={isSectionedProduction ? `${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
+        stage={isSectionedProduction ? sectionEvidenceStage || `${L.label} ${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
+        displayStage={isSectionedProduction ? sectionEvidenceStage || `${kotpadSections[activeSection]} Evidence` : isBee ? `${BEE_SECTION_NAMES[beeSection] || "Bee"} Evidence` : L.crops}
         location={plantationLocation}
         enabled={isSectionedProduction || pCrops.length > 0}
         plantationId={plantationId}
@@ -4102,9 +4137,9 @@ function VerificationStep({ pVer, addVerification, delVerification, pCrops, conf
             </select>
           </div>
           <div className="field-wrap">
-            <label className="field-label">{["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode) ? "Production Completion Approval *" : "Harvest Approval *"}</label>
+            <label className="field-label">{["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode) ? "Production Completion Approval *" : "Harvest Approval *"}</label>
             <select className="input" value={f.approved ? "yes" : "no"} onChange={(e) => setF((x) => ({ ...x, approved: e.target.value === "yes" }))}>
-              <option value="yes">Approved for {["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode) ? "Production Completion" : "Harvest"}</option>
+              <option value="yes">Approved for {["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode) ? "Production Completion" : "Harvest"}</option>
               <option value="no">Not Approved</option>
             </select>
           </div>
@@ -4126,13 +4161,13 @@ function VerificationStep({ pVer, addVerification, delVerification, pCrops, conf
           </div>
         )}
       </WorkflowSection>
-      <ProcessEntries stage="Verification" location={plantationLocation} enabled={pVer.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} variant={L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" ? "gi-certificate" : "process"} giProductLabel={L.badge || "GI TAGGED"} />
+      <ProcessEntries stage="Verification" location={plantationLocation} enabled={pVer.length > 0} plantationId={plantationId} pImgs={pImgs} addProcessImage={addProcessImage} delProcessImage={delProcessImage} confirm={confirm} toast={toast} variant={L.mode === "kotpad_handloom" || L.mode === "kancheepuram_silk" || L.mode === "berhampur_patta" ? "gi-certificate" : "process"} giProductLabel={L.badge || "GI TAGGED"} />
     </>
   );
 }
 
 function HarvestStep({ pHar, addHarvest, delHarvest, pCrops, confirm, plantationId, plantationLocation, pImgs, addProcessImage, delProcessImage, toast, L, draftActionRef }) {
-  const isTextile = ["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode);
+  const isTextile = ["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode);
   const stageLabel = isTextile ? "Production Completion" : "Harvest";
   const initialForm = { harvestDate: TODAY, cropId: "", total: "", unit: isTextile ? "piece" : "kg", rejected: "" };
   const [f, setF, clearDraft] = useProductionStageDraft(plantationId, "completion", initialForm, draftActionRef, toast);
@@ -4274,9 +4309,9 @@ function PackingStep({ pPack, pHar, addPacking, delPacking, confirm, plantationI
             <input className="input" type="date" value={f.packingDate} onChange={(e) => setF((x) => ({ ...x, packingDate: e.target.value }))} />
           </div>
           <div className="field-wrap">
-            <label className="field-label">{["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode) ? "Link to Production Completion *" : "Link to Harvest *"}</label>
+            <label className="field-label">{["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode) ? "Link to Production Completion *" : "Link to Harvest *"}</label>
             <select className="input" value={f.harvestId} onChange={(e) => setF((x) => ({ ...x, harvestId: e.target.value }))}>
-              <option value="">Select {["kotpad_handloom", "sambalpuri_bandha"].includes(L.mode) ? "production batch" : "harvest batch"}...</option>
+              <option value="">Select {["kotpad_handloom", "sambalpuri_bandha", "berhampur_patta"].includes(L.mode) ? "production batch" : "harvest batch"}...</option>
               {pHar.map((h) => <option key={h.id} value={h.id}>{h.harvestDate} - {h.accepted} {h.unit} accepted</option>)}
             </select>
           </div>

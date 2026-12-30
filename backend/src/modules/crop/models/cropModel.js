@@ -11,6 +11,7 @@ const DETAIL_TABLES = {
   vermicompost: 'vermicompost_production_details',
   pesticides: 'pesticide_production_details',
   mobile_refurbishable: 'mobile_refurbishable_details',
+  berhampur_patta: 'berhampur_patta_details',
 };
 
 function parseDetails(value) {
