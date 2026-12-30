@@ -6071,8 +6071,9 @@ body.traceconnect-body { background: var(--reference-page) !important; }
 }
 
 .tc-root .trace-captures-page .profile-video-player {
-  width: 100% !important;
-  max-width: none !important;
+  width: min(100%, 900px) !important;
+  max-width: 900px !important;
+  margin: 20px auto 0 !important;
 }
 
 .tc-root main:not(.main-fluid) .page-container.profile-page {
